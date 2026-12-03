@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy pandas pytest ruff
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Lint Python
+        run: ruff check .
+
+      - name: Check shell syntax
+        run: bash -n scripts/*.sh examples/*.sh
+
+      - name: ShellCheck
+        run: shellcheck scripts/*.sh examples/*.sh
+
+      - name: Show CLI surface
+        run: python run.py --help
+
+      - name: Run tests
+        run: python -m pytest tests -q
+
+      - name: Run demo
+        run: bash examples/run_demo.sh
+
+  validate-skill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The skill name must equal its directory name once installed.
+          path: forecast-workflow
+
+      - name: Validate SKILL.md frontmatter
+        working-directory: forecast-workflow
+        run: |
+          python - <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          skill_dir = pathlib.Path.cwd()
+          text = (skill_dir / "SKILL.md").read_text()
+          match = re.match(r"^---\n(.*?)\n---\n", text, re.S)
+          if not match:
+              sys.exit("SKILL.md: missing YAML frontmatter")
+          front = match.group(1)
+
+          name = re.search(r"^name:\s*(\S+)\s*$", front, re.M)
+          description = re.search(r"^description:\s*(.+)$", front, re.M)
+          if not name or not description:
+              sys.exit("SKILL.md: name and description are required")
+
+          value = name.group(1)
+          if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", value):
+              sys.exit(f"SKILL.md: invalid name '{value}'")
+          if len(value) > 64:
+              sys.exit("SKILL.md: name exceeds 64 characters")
+          if value != skill_dir.name:
+              sys.exit(f"SKILL.md: name '{value}' must match directory '{skill_dir.name}'")
+
+          length = len(description.group(1))
+          if not 1 <= length <= 1024:
+              sys.exit(f"SKILL.md: description is {length} characters, must be 1-1024")
+
+          body_lines = len(text.splitlines()) - len(front.splitlines()) - 2
+          if body_lines > 500:
+              sys.exit(f"SKILL.md: body has {body_lines} lines, keep it under 500")
+
+          print(f"SKILL.md ok: name={value}, description={length} chars, body={body_lines} lines")
+          PY

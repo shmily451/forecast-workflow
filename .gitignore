@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Environments
+.venv/
+venv/
+env/
+
+# Experiment artefacts
+output/
+data/
+results/
+reports/
+checkpoints/
+*.npz
+*.npy
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
